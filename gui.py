@@ -1,12 +1,9 @@
+import sys
 import threading
+import subprocess
 from datetime import datetime
 from nicegui import ui, app
 from producer import run_kafka_producer
-
-IP_MAE = 0.7964122341145522
-IP_RMSE = 1.0430064829735544
-PS_MAE = 0.8286135448590145
-PS_RMSE = 1.095526665071074
 
 lock = threading.Lock()
 
@@ -33,6 +30,10 @@ def run_or_stop_kafka(button: ui.button):
         button.set_text("Start Kafka Producer")
         button.update()
 
+def run_spark():
+    subprocess.run([sys.executable, "application.py"])
+spark_thread = threading.Thread(target=run_spark)
+
 @app.post('/update')
 async def update(body: dict):
     with lock:
@@ -45,16 +46,18 @@ def refresh_chart():
     for asteroid in data:
         timestamp = datetime.fromtimestamp(asteroid["time"])
         chart_ip.options['series'][0]['data'].append([timestamp, asteroid["pred_ip"]])
-        chart_ip.options['series'][1]['data'].append([timestamp, asteroid["pred_ip"] + pow(10, IP_MAE)])
-        chart_ip.options['series'][2]['data'].append([timestamp, asteroid["pred_ip"] + pow(10, IP_RMSE)])
+        chart_ip.options['series'][1]['data'].append([timestamp, asteroid["pred_ip_mae"]])
+        chart_ip.options['series'][2]['data'].append([timestamp, asteroid["pred_ip_rmse"]])
         chart_ps.options['series'][0]['data'].append([timestamp, asteroid["pred_ps"]])
-        chart_ps.options['series'][0]['data'].append([timestamp, asteroid["pred_ps"] + PS_MAE])
-        chart_ps.options['series'][0]['data'].append([timestamp, asteroid["pred_ps"] + PS_RMSE])
+        chart_ps.options['series'][1]['data'].append([timestamp, asteroid["pred_ps_mae"]])
+        chart_ps.options['series'][2]['data'].append([timestamp, asteroid["pred_ps_rmse"]])
     chart_ip.update()
     chart_ps.update()
     app.storage.general['latest_data'] = []
 
 if __name__ in {"__main__", "__mp_main__"}:
+    spark_thread.start()
+
     ui.label("Przewidywanie prawdopodobieństwa zderzenia asteroid z Ziemią").classes("text-3xl")
 
     with ui.row():
@@ -69,8 +72,8 @@ if __name__ in {"__main__", "__mp_main__"}:
             },
             'series': [
                 {"name": "ip", "data": []},
-                {"name": "ip+mae", "dashStyle": "ShortDash", "color": "orange", "data": []},
-                {"name": "ip+rmse", "dashStyle": "ShortDot", "color": "red", "data": []}
+                {"name": "ip + mae", "dashStyle": "ShortDash", "color": "orange", "data": []},
+                {"name": "ip + rmse", "dashStyle": "ShortDot", "color": "red", "data": []}
             ]
         })
 
@@ -85,8 +88,8 @@ if __name__ in {"__main__", "__mp_main__"}:
             },
             'series': [
                 {"name": "ps", "data": []},
-                {"name": "ps+mae", "dashStyle": "ShortDash", "color": "orange", "data": []},
-                {"name": "ps+rmse", "dashStyle": "ShortDot", "color": "red", "data": []}
+                {"name": "ps + mae", "dashStyle": "ShortDash", "color": "orange", "data": []},
+                {"name": "ps + rmse", "dashStyle": "ShortDot", "color": "red", "data": []}
             ]
         })
 
@@ -95,3 +98,4 @@ if __name__ in {"__main__", "__mp_main__"}:
     ui.timer(10.0, refresh_chart)
 
     ui.run(reload=False)
+
